@@ -183,9 +183,15 @@ function M.write_attrs(link, changes)
     block = vim.trim(block)
     text = text .. (block ~= "" and "{" .. block .. "}" or "")
   end
-  -- chỉ thay đoạn của link, để các extmark khác trên dòng giữ nguyên chỗ
+  -- Chỉ thay phần thực sự khác: thay cả link sẽ đẩy extmark ở đầu link (đánh dấu ảnh
+  -- đang hiện/ẩn riêng) ra cuối link, và ảnh mất trạng thái đó.
+  local old = line:sub(link.from, link.to)
+  local same = 0
+  while same < math.min(#old, #text) and old:byte(same + 1) == text:byte(same + 1) do
+    same = same + 1
+  end
   local row = vim.api.nvim_win_get_cursor(0)[1] - 1
-  vim.api.nvim_buf_set_text(0, row, link.from - 1, row, link.to, { text })
+  vim.api.nvim_buf_set_text(0, row, link.from - 1 + same, row, link.to, { text:sub(same + 1) })
 end
 
 return M
