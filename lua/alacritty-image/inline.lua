@@ -56,9 +56,31 @@ local function rect_id(win, mark, index)
   return ("inline-%d-%d-%d"):format(win, mark, index)
 end
 
+-- Ảnh trong văn bản hiện hay ẩn: mỗi buffer có trạng thái chung, và một extmark đặt ở đầu link
+-- nghĩa là riêng ảnh đó ngược với trạng thái chung. Dùng extmark để nó đi theo link khi sửa văn bản.
+local flip_ns = vim.api.nvim_create_namespace("alacritty-image.flip")
+local shown = {} ---@type table<integer, boolean>
+
+local function all_shown(buf)
+  if shown[buf] == nil then
+    return require("alacritty-image").config.inline.enabled
+  end
+  return shown[buf]
+end
+
+local function flip_mark(buf, row, link)
+  local pos = { row, link.from - 1 }
+  local mark = vim.api.nvim_buf_get_extmarks(buf, flip_ns, pos, pos, {})[1]
+  return mark and mark[1]
+end
+
+local function is_shown(buf, row, link)
+  return all_shown(buf) ~= (flip_mark(buf, row, link) ~= nil)
+end
+
 local function active(buf)
   local cfg = require("alacritty-image").config.inline
-  return cfg.enabled and vim.api.nvim_buf_is_loaded(buf) and vim.tbl_contains(cfg.filetypes, vim.bo[buf].filetype)
+  return vim.api.nvim_buf_is_loaded(buf) and vim.tbl_contains(cfg.filetypes, vim.bo[buf].filetype)
 end
 
 local function update(buf)
@@ -86,9 +108,12 @@ local function update(buf)
     local row = first + i - 1
     local links = {}
     for _, link in ipairs(require("alacritty-image.links").in_line(buf, line)) do
-      link.path = link.path or require("alacritty-image.remote").get(link.url)
-      local stat = link.path and vim.uv.fs_stat(link.path)
-      sig[#sig + 1] = table.concat({ row, link.from, link.path or link.url, stat and stat.mtime.sec or 0 }, ":")
+      local visible = is_shown(buf, row, link)
+      if visible and link.url then
+        link.path = require("alacritty-image.remote").get(link.url)
+      end
+      local stat = visible and link.path and vim.uv.fs_stat(link.path)
+      sig[#sig + 1] = table.concat({ row, link.from, link.path or link.url, tostring(visible), stat and stat.mtime.sec or 0 }, ":")
       if stat then
         links[#links + 1] = link
       end
@@ -262,10 +287,30 @@ local function schedule(buf)
   end))
 end
 
+---Hiện/ẩn ảnh dưới con trỏ.
 function M.toggle()
-  local cfg = require("alacritty-image").config.inline
-  cfg.enabled = not cfg.enabled
-  M.redraw()
+  local buf = vim.api.nvim_get_current_buf()
+  local link = require("alacritty-image.links").link_at_cursor()
+  if not active(buf) or not link then
+    return vim.notify("alacritty-image: không có link ảnh trên dòng này", vim.log.levels.WARN)
+  end
+  local row = vim.api.nvim_win_get_cursor(0)[1] - 1
+  local mark = flip_mark(buf, row, link)
+  if mark then
+    vim.api.nvim_buf_del_extmark(buf, flip_ns, mark)
+  else
+    vim.api.nvim_buf_set_extmark(buf, flip_ns, row, link.from - 1, {})
+  end
+  update(buf)
+end
+
+---Hiện mọi ảnh trong văn bản; nếu tất cả đang hiện thì ẩn hết.
+function M.toggle_all()
+  local buf = vim.api.nvim_get_current_buf()
+  local mixed = #vim.api.nvim_buf_get_extmarks(buf, flip_ns, 0, -1, { limit = 1 }) > 0
+  shown[buf] = mixed or not all_shown(buf)
+  vim.api.nvim_buf_clear_namespace(buf, flip_ns, 0, -1)
+  update(buf)
 end
 
 function M.redraw()
@@ -296,6 +341,7 @@ function M.setup(group)
         timers[ev.buf]:close()
       end
       timers[ev.buf], generation[ev.buf], drawn[ev.buf], placed[ev.buf] = nil, nil, nil, nil
+      shown[ev.buf] = nil
     end,
   })
 end

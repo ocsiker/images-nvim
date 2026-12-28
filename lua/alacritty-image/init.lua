@@ -14,7 +14,7 @@ M.config = {
   },
   -- ảnh nằm ngay dưới dòng chứa link; ảnh thật khi hiện trọn vẹn, ký tự màu khi cuộn dở
   inline = {
-    enabled = true,
+    enabled = true, -- false: ẩn sẵn, bấm <leader>t hoặc <leader>T mới hiện
     filetypes = { "markdown", "markdown.mdx", "quarto", "rmd", "vimwiki" },
     max_width = 80, -- khung mặc định khi không đặt kích thước
     max_height = 20,
@@ -34,6 +34,7 @@ M.config = {
     keep = "forever",
   },
   -- phím tắt trong markdown và buffer ảnh; false để tắt hết, hoặc false cho từng phím
+  -- phím bắt đầu bằng "<" được dùng nguyên, còn lại nối sau prefix; có thể là danh sách
   keys = {
     prefix = "<leader>i",
     left = "l",
@@ -43,7 +44,8 @@ M.config = {
     smaller = "-",
     reset = "0",
     hover = "v",
-    toggle = "t",
+    toggle = { "t", "<leader>t" }, -- hiện/ẩn ảnh dưới con trỏ
+    toggle_all = { "T", "<leader>T" }, -- hiện/ẩn mọi ảnh trong văn bản
     repeat_mode = "<space>", -- giữ bảng phím mở để bấm liên tiếp (cần which-key)
   },
   -- cửa sổ nổi khi gọi :Image hover
@@ -149,7 +151,7 @@ function M.setup(opts)
     elseif sub == "hover" then
       require("alacritty-image.hover").show()
     elseif sub == "toggle" then
-      require("alacritty-image.inline").toggle()
+      require("alacritty-image.inline")[args.bang and "toggle_all" or "toggle"]()
     elseif sub == "clear" then
       require("alacritty-image.remote").clear()
       vim.notify("alacritty-image: đã xoá ảnh tải về")

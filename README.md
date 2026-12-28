@@ -52,7 +52,8 @@ Cần Neovim 0.11 trở lên.
 - Picker của LazyVim (`<leader><space>`) xem trước được ảnh.
 - Markdown: ảnh hiện dưới dòng chứa `![](a.png)`, `![[a.png]]` hoặc `<img src="a.png">`.
 - `:Image hover`: ảnh dưới con trỏ, trong cửa sổ nổi.
-- `:Image toggle`: bật/tắt ảnh trong markdown.
+- `:Image toggle`: hiện/ẩn ảnh dưới con trỏ. `:Image! toggle`: hiện/ẩn mọi ảnh trong văn bản.
+  Muốn mở file mà ảnh ẩn sẵn: `opts = { inline = { enabled = false } }`.
 
 ### Ảnh từ internet
 
@@ -85,7 +86,8 @@ Dùng trong markdown (đặt con trỏ trên dòng có ảnh) và khi mở thẳ
 | `<leader>i+` / `i-` | phóng to / thu nhỏ 10% bề rộng cửa sổ |
 | `<leader>i0` | kích thước mặc định |
 | `<leader>iv` | xem trong cửa sổ nổi |
-| `<leader>it` | bật/tắt ảnh trong văn bản |
+| `<leader>t` (hoặc `it`) | hiện/ẩn ảnh dưới con trỏ, chỉ trong markdown |
+| `<leader>T` (hoặc `iT`) | hiện/ẩn mọi ảnh trong văn bản |
 | `<leader>i<space>` | giữ bảng phím mở để bấm liên tiếp, `Esc` để thoát |
 
 Đổi phím bằng `opts = { keys = { prefix = "<leader>m", center = "m" } }`, tắt hết bằng `keys = false`.
