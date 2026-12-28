@@ -143,6 +143,9 @@ Mọi tuỳ chọn và giá trị mặc định nằm ở đầu `lua/alacritty-
 
 ## Giới hạn
 
+- Ảnh thật là cửa sổ riêng đè lên Alacritty nên luôn theo sau chữ một chút khi cuộn, trong tmux thì rõ hơn.
+  Hiệu ứng cuộn mượt của LazyVim làm điều này dễ thấy hơn; tắt bằng `<leader>uS`, hoặc tắt hẳn bằng
+  `vim.g.snacks_scroll = false` trong `lua/config/options.lua`.
 - Ảnh trong markdown cuộn dở, hoặc bị cửa sổ nổi che, tạm hiện bằng ký tự màu.
 - GIF trong bản vẽ chafa chỉ hiện khung đầu.
 - Ảnh SVG từ internet (thường là huy hiệu trong README) không được hiện.

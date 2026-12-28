@@ -2,10 +2,25 @@
 local M = {}
 
 local proc ---@type vim.SystemObj?
-local shown = {} ---@type table<string, string>
+local shown = {} ---@type table<string, {key:string, name:string}>
 local failed = false
 local closing = 0 -- tiến trình đang tắt; bật cái mới quá sớm sẽ bị nó gỡ mất hook của tmux
 local paused = false
+
+-- Trong tmux, mỗi lần đặt ảnh ueberzugpp gọi `tmux` bốn lần (khoảng 20 ms). Gửi mọi bước cuộn thì
+-- lệnh dồn lại và ảnh chạy theo chữ rất lâu, nên chờ nó làm xong rồi mới gửi vị trí mới nhất.
+local TMUX_CALLS = 4
+local place_ms = vim.env.TMUX and 25 or 0
+local busy_until = 0
+local retry ---@type uv.uv_timer_t?
+
+local function measure_tmux()
+  local start = vim.uv.hrtime()
+  pcall(vim.system, { "sh", "-c", "tmux display -p ''" }, {}, function()
+    local ms = (vim.uv.hrtime() - start) / 1e6
+    place_ms = math.min(100, math.max(10, ms * TMUX_CALLS + 5))
+  end)
+end
 
 ---@return boolean, string reason
 function M.supported()
@@ -57,6 +72,9 @@ local function send(msg)
       return
     end
     proc = res
+    if vim.env.TMUX then
+      measure_tmux()
+    end
   end
   proc:write(vim.json.encode(msg) .. "\n")
 end
@@ -68,18 +86,28 @@ function M.sync(want)
   if paused or closing > 0 then
     return false
   end
-  for id in pairs(shown) do
+  for id, old in pairs(shown) do
     if not want[id] then
-      send({ action = "remove", identifier = id })
+      send({ action = "remove", identifier = old.name })
       shown[id] = nil
     end
   end
+  local now, sent, waiting = vim.uv.hrtime() / 1e6, 0, false
   for id, p in pairs(want) do
     local key = table.concat({ p.path, p.x, p.y, p.width, p.height }, "\0")
-    if shown[id] ~= key then
+    local old = shown[id]
+    if old and old.key == key then
+      -- đang ở đúng chỗ
+    elseif now < busy_until then
+      waiting = true
+    else
+      sent = sent + 1
+      -- Dùng lại tên cũ thì ueberzugpp gỡ ảnh trước rồi mới vẽ, nên ảnh nháy khi cuộn.
+      -- Vì vậy vẽ bản mới dưới tên khác rồi mới gỡ bản cũ.
+      local name = id .. (old and old.name == id .. "-a" and "-b" or "-a")
       send({
         action = "add",
-        identifier = id,
+        identifier = name,
         path = p.path,
         x = p.x,
         y = p.y,
@@ -87,8 +115,19 @@ function M.sync(want)
         max_height = p.height,
         scaler = "fit_contain",
       })
-      shown[id] = key
+      shown[id] = { key = key, name = name }
+      if old then
+        send({ action = "remove", identifier = old.name })
+      end
     end
+  end
+  if sent > 0 then
+    busy_until = now + sent * place_ms
+  elseif waiting then
+    retry = retry or assert(vim.uv.new_timer())
+    retry:start(math.ceil(busy_until - now), 0, vim.schedule_wrap(function()
+      require("alacritty-image.view").sync()
+    end))
   end
   return true
 end
@@ -110,7 +149,9 @@ end
 
 ---Gửi lại mọi ảnh: tmux có thể đã làm ueberzugpp ẩn chúng khi bố cục pane đổi.
 function M.resend()
-  shown = {}
+  for _, old in pairs(shown) do
+    old.key = ""
+  end
 end
 
 function M.stop()
