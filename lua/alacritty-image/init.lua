@@ -27,7 +27,12 @@ M.config = {
   -- khi mở thẳng file ảnh và trong khung xem trước của picker
   view = { width = nil, height = nil, align = "center" },
   -- ảnh http(s) trong markdown: tự tải về bộ nhớ đệm khi ảnh sắp hiện ra
-  remote = { enabled = true, max_mb = 20 },
+  remote = {
+    enabled = true,
+    max_mb = 20,
+    -- giữ ảnh đã tải bao lâu: "forever", "session" (xoá khi thoát Neovim), hoặc số ngày, ví dụ 7
+    keep = "forever",
+  },
   -- phím tắt trong markdown và buffer ảnh; false để tắt hết, hoặc false cho từng phím
   keys = {
     prefix = "<leader>i",
@@ -135,6 +140,7 @@ function M.setup(opts)
   end
 
   require("alacritty-image.keymaps").setup(group)
+  require("alacritty-image.remote").setup(group)
 
   local function command(args)
     local sub = args.fargs[1] or "hover"

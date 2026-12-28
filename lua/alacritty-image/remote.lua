@@ -4,6 +4,8 @@ local M = {}
 local RETRY_AFTER = 60 -- giây
 local waiting = {} ---@type table<string, fun(path?:string, err?:string)[]>
 local failed = {} ---@type table<string, integer>
+local used = {} ---@type table<string, true> ảnh mà phiên Neovim này đã tải hoặc hiện
+local DAY = 24 * 60 * 60
 
 function M.is_url(link)
   return link:match("^https?://") ~= nil
@@ -16,7 +18,10 @@ end
 ---@return string? đường dẫn nếu ảnh đã tải về
 function M.cached(url)
   local path = cache_path(url)
-  return vim.uv.fs_stat(path) and path or nil
+  if vim.uv.fs_stat(path) then
+    used[path] = true
+    return path
+  end
 end
 
 ---@param url string
@@ -58,6 +63,8 @@ function M.fetch(url, cb)
       if err then
         vim.uv.fs_unlink(part)
         failed[url] = os.time()
+      else
+        used[path] = true
       end
       local callbacks = waiting[url]
       waiting[url] = nil
@@ -90,6 +97,42 @@ end
 function M.clear()
   failed = {}
   return vim.fn.delete(vim.fs.dirname(cache_path("")), "rf") == 0
+end
+
+---Xoá các file trong bộ nhớ đệm đã tải quá số giây cho trước.
+local function purge(max_age)
+  local dir = vim.fs.dirname(cache_path(""))
+  for name, type in vim.fs.dir(dir) do
+    local path = vim.fs.joinpath(dir, name)
+    local stat = type == "file" and vim.uv.fs_stat(path)
+    if stat and os.time() - stat.mtime.sec > max_age then
+      vim.uv.fs_unlink(path)
+    end
+  end
+end
+
+function M.setup(group)
+  local keep = require("alacritty-image").config.remote.keep
+  if keep == "forever" then
+    return
+  elseif type(keep) == "number" and keep > 0 then
+    return vim.schedule(function()
+      purge(keep * DAY)
+    end)
+  elseif keep ~= "session" then
+    return vim.notify('alacritty-image: remote.keep phải là "forever", "session" hoặc số ngày', vim.log.levels.ERROR)
+  end
+  vim.schedule(function()
+    purge(DAY) -- ảnh sót lại từ phiên bị tắt đột ngột
+  end)
+  vim.api.nvim_create_autocmd("VimLeavePre", {
+    group = group,
+    callback = function()
+      for path in pairs(used) do
+        vim.uv.fs_unlink(path)
+      end
+    end,
+  })
 end
 
 return M
