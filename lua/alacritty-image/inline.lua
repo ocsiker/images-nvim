@@ -5,11 +5,56 @@
 local M = {}
 local layout = require("alacritty-image.layout")
 local ns = vim.api.nvim_create_namespace("alacritty-image.inline")
+local GAP = 2 -- số ô trống giữa hai ảnh cạnh nhau
 local MARGIN = 40 -- vẽ trước vài dòng ngoài màn hình để cuộn không bị giật
 local generation = {} ---@type table<integer, integer>
 local timers = {} ---@type table<integer, uv.uv_timer_t>
 local drawn = {} ---@type table<integer, string>
-local placed = {} ---@type table<integer, table<integer, {path:string, from:integer, spec:string?, left:integer, width:integer, height:integer, lines:table, hidden:boolean}>>
+
+---@class alacritty-image.Placed
+---@field path string
+---@field link alacritty-image.Link
+---@field left integer
+---@field top integer số dòng tính từ ngay dưới dòng văn bản
+---@field width integer
+---@field height integer
+---@field basis integer số ô tương ứng với 100% chiều rộng
+---@field lines alacritty-image.Chunk[][]
+---@field hidden boolean
+
+---Mỗi dòng văn bản có ảnh ứng với một extmark chứa mọi ảnh của dòng đó.
+local placed = {} ---@type table<integer, table<integer, {images:alacritty-image.Placed[], height:integer}>>
+
+---Ghép bản vẽ của các ảnh trên cùng một dòng; ảnh đang ẩn chỉ để lại khoảng trống.
+local function compose(group)
+  local images = vim.list_slice(group.images)
+  table.sort(images, function(a, b)
+    return a.left < b.left
+  end)
+  local lines = {}
+  for y = 1, group.height do
+    local chunks, col = {}, 0
+    for _, image in ipairs(images) do
+      local source = not image.hidden and image.lines[y - image.top]
+      if source then
+        if image.left > col then
+          chunks[#chunks + 1] = { (" "):rep(image.left - col) }
+          col = image.left
+        end
+        for _, chunk in ipairs(source) do
+          chunks[#chunks + 1] = chunk
+          col = col + vim.api.nvim_strwidth(chunk[1])
+        end
+      end
+    end
+    lines[y] = #chunks > 0 and chunks or { { " " } }
+  end
+  return lines
+end
+
+local function rect_id(win, mark, index)
+  return ("inline-%d-%d-%d"):format(win, mark, index)
+end
 
 local function active(buf)
   local cfg = require("alacritty-image").config.inline
@@ -38,17 +83,36 @@ local function update(buf)
   local last = info.botline + MARGIN
   local items, sig = {}, { avail_w, require("alacritty-image.cell").ratio() }
   for i, line in ipairs(vim.api.nvim_buf_get_lines(buf, first, last, false)) do
+    local row = first + i - 1
+    local links = {}
     for _, link in ipairs(require("alacritty-image.links").in_line(buf, line)) do
-      local row = first + i - 1
       link.path = link.path or require("alacritty-image.remote").get(link.url)
       local stat = link.path and vim.uv.fs_stat(link.path)
-      local w, h, explicit = layout.box(link.attrs, cfg, avail_w, avail_h)
-      local align = link.attrs.align or cfg.align
+      sig[#sig + 1] = table.concat({ row, link.from, link.path or link.url, stat and stat.mtime.sec or 0 }, ":")
       if stat then
-        items[#items + 1] =
-          { row = row, path = link.path, width = w, height = h, explicit = explicit, align = align, link = link }
+        links[#links + 1] = link
       end
-      sig[#sig + 1] = table.concat({ row, link.path or link.url, stat and stat.mtime.sec or 0, w, h, tostring(explicit), align }, ":")
+    end
+    -- nhiều ảnh trên một dòng: phần trăm tính trên chỗ còn lại sau khi trừ khoảng cách,
+    -- và ảnh không đặt kích thước thì chia đều chiều rộng
+    local basis = math.max(1, avail_w - GAP * (#links - 1))
+    local share = setmetatable({
+      max_width = math.min(cfg.max_width, math.max(1, math.floor(basis / math.max(1, #links)))),
+    }, { __index = cfg })
+    for _, link in ipairs(links) do
+      local w, h, explicit = layout.box(link.attrs, share, basis, avail_h)
+      local align = link.attrs.align or cfg.align
+      items[#items + 1] = {
+        row = row,
+        path = link.path,
+        width = w,
+        height = h,
+        explicit = explicit,
+        align = align,
+        link = link,
+        basis = basis,
+      }
+      sig[#sig + 1] = table.concat({ w, h, tostring(explicit), align }, ":")
     end
   end
   local key = table.concat(sig, "\0")
@@ -67,27 +131,25 @@ local function update(buf)
     vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
     placed[buf] = {}
     local count = vim.api.nvim_buf_line_count(buf)
+    local rows = {} ---@type table<integer, alacritty-image.Placed[]>
     for i, item in ipairs(items) do
       if results[i] and item.row < count then
-        local render, lines = results[i], results[i].lines
-        local left = layout.left(item.align, avail_w, render.width)
-        if left > 0 then
-          lines = vim.tbl_map(function(chunks)
-            return vim.list_extend({ { (" "):rep(left) } }, chunks)
-          end, lines)
-        end
-        local id = vim.api.nvim_buf_set_extmark(buf, ns, item.row, 0, { virt_lines = lines })
-        placed[buf][id] = {
+        rows[item.row] = rows[item.row] or {}
+        table.insert(rows[item.row], {
           path = item.path,
-          left = left,
-          width = render.width,
-          height = render.height,
-          lines = lines,
+          link = item.link,
+          align = item.align,
+          width = results[i].width,
+          height = results[i].height,
+          basis = item.basis,
+          lines = results[i].lines,
           hidden = false,
-          from = item.link.from,
-          spec = item.link.attrs.width,
-        }
+        })
       end
+    end
+    for row, images in pairs(rows) do
+      local group = { images = images, height = layout.flow(images, avail_w, GAP) }
+      placed[buf][vim.api.nvim_buf_set_extmark(buf, ns, row, 0, { virt_lines = compose(group) })] = group
     end
   end
   if left == 0 then
@@ -107,11 +169,12 @@ end
 ---@param link alacritty-image.Link
 ---@return number? phần trăm bề rộng cửa sổ; nil nếu bản đang hiện chưa theo kịp link
 function M.width_percent(buf, row, link)
-  local info = vim.fn.getwininfo(vim.api.nvim_get_current_win())[1]
   for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, ns, { row, 0 }, { row, -1 }, {})) do
-    local item = (placed[buf] or {})[mark[1]]
-    if item and item.from == link.from and item.spec == link.attrs.width then
-      return item.width / (info.width - info.textoff) * 100
+    local group = (placed[buf] or {})[mark[1]]
+    for _, image in ipairs(group and group.images or {}) do
+      if image.link.from == link.from and image.link.attrs.width == link.attrs.width then
+        return image.width / image.basis * 100
+      end
     end
   end
 end
@@ -130,26 +193,26 @@ function M.rects(win)
   end
   local info = vim.fn.getwininfo(win)[1]
   local bottom = info.winrow + info.winbar + info.height -- hàng đầu tiên nằm dưới cửa sổ
-  local offset = {} -- nhiều ảnh trên cùng một dòng thì xếp chồng xuống dưới
   for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, ns, 0, -1, {})) do
     local id, row = mark[1], mark[2]
-    local item = placed[buf][id]
-    if item and row + 1 >= info.topline and row + 1 <= info.botline then
-      local folded = vim.api.nvim_win_call(win, function()
+    local group = placed[buf][id]
+    if group and row + 1 >= info.topline and row + 1 <= info.botline then
+      local skip = vim.api.nvim_win_call(win, function()
         return vim.fn.foldclosed(row + 1) ~= -1 or vim.fn.winsaveview().leftcol > 0
       end)
       local text = vim.api.nvim_buf_get_lines(buf, row, row + 1, false)[1] or ""
       local pos = vim.fn.screenpos(win, row + 1, math.max(#text, 1))
-      local top = pos.row + 1 + (offset[row] or 0)
-      offset[row] = (offset[row] or 0) + item.height
-      if pos.row > 0 and not folded and top + item.height <= bottom then
-        rects["inline-" .. win .. "-" .. id] = {
-          path = item.path,
-          x = info.wincol - 1 + info.textoff + item.left,
-          y = top - 1,
-          width = item.width,
-          height = item.height,
-        }
+      for index, image in ipairs(group.images) do
+        local top = pos.row + 1 + image.top
+        if pos.row > 0 and not skip and top + image.height <= bottom then
+          rects[rect_id(win, id, index)] = {
+            path = image.path,
+            x = info.wincol - 1 + info.textoff + image.left,
+            y = top - 1,
+            width = image.width,
+            height = image.height,
+          }
+        end
       end
     end
   end
@@ -159,32 +222,28 @@ end
 ---Ẩn bản vẽ bằng ký tự của những ảnh đã có ảnh thật đè lên ở mọi cửa sổ đang hiện nó.
 ---@param shown table<string, table>
 function M.hide_covered(shown)
-  for buf, items in pairs(placed) do
+  for buf, groups in pairs(placed) do
     if vim.api.nvim_buf_is_valid(buf) then
-      local wins = vim.tbl_filter(function(win)
-        return vim.api.nvim_win_get_buf(win) == buf
-      end, vim.api.nvim_tabpage_list_wins(0))
-      for id, item in pairs(items) do
+      for id, group in pairs(groups) do
         local mark = vim.api.nvim_buf_get_extmark_by_id(buf, ns, id, {})
-        local seen, hidden = false, true
-        for _, win in ipairs(wins) do
+        local wins = vim.tbl_filter(function(win)
           local info = vim.fn.getwininfo(win)[1]
-          if mark[1] and mark[1] + 1 <= info.botline and mark[1] + 1 >= info.topline - 1 then
-            seen = true
-            hidden = hidden and shown["inline-" .. win .. "-" .. id] ~= nil
+          return vim.api.nvim_win_get_buf(win) == buf
+            and mark[1] ~= nil
+            and mark[1] + 1 <= info.botline
+            and mark[1] + 1 >= info.topline - 1
+        end, vim.api.nvim_tabpage_list_wins(0))
+        local changed = false
+        for index, image in ipairs(group.images) do
+          local hidden = #wins > 0
+          for _, win in ipairs(wins) do
+            hidden = hidden and shown[rect_id(win, id, index)] ~= nil
           end
+          changed = changed or hidden ~= image.hidden
+          image.hidden = hidden
         end
-        hidden = seen and hidden
-        if mark[1] and hidden ~= item.hidden then
-          item.hidden = hidden
-          local lines = item.lines
-          if hidden then
-            lines = {}
-            for i = 1, item.height do
-              lines[i] = { { " " } }
-            end
-          end
-          vim.api.nvim_buf_set_extmark(buf, ns, mark[1], mark[2], { id = id, virt_lines = lines })
+        if changed and mark[1] then
+          vim.api.nvim_buf_set_extmark(buf, ns, mark[1], mark[2], { id = id, virt_lines = compose(group) })
           -- Neovim không vẽ lại virt_lines vừa đổi nếu chúng nằm sát đáy cửa sổ
           pcall(vim.api.nvim__redraw, { buf = buf, valid = false })
         end

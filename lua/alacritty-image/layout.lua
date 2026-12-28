@@ -23,7 +23,7 @@ local function to_cells(value, total, cell_px)
   elseif unit == "" then
     return n
   elseif unit == "%" then
-    return total * n / 100
+    return math.max(1, math.floor(total * n / 100)) -- làm tròn xuống để 50% + 50% vẫn vừa một hàng
   elseif unit == "px" then
     return n / cell_px
   end
@@ -63,6 +63,48 @@ end
 ---@param align string?
 function M.left(align, avail, width)
   return math.max(0, math.floor((avail - width) * (ALIGN[align] or 0)))
+end
+
+---Xếp các ảnh của cùng một dòng văn bản thành hàng ngang, hết chỗ thì xuống hàng.
+---Gán `left` và `top` cho từng ảnh; trong một hàng, ảnh cùng căn lề đứng sát nhau.
+---@param images {width:integer, height:integer, align:string?, left?:integer, top?:integer}[]
+---@param avail integer
+---@param gap integer
+---@return integer height tổng chiều cao
+function M.flow(images, avail, gap)
+  local rows, used = {}, 0
+  for _, image in ipairs(images) do
+    if #rows == 0 or used + gap + image.width > avail then
+      rows[#rows + 1], used = {}, -gap
+    end
+    table.insert(rows[#rows], image)
+    used = used + gap + image.width
+  end
+
+  local top = 0
+  for _, row in ipairs(rows) do
+    local groups, width = { left = {}, center = {}, right = {} }, { left = 0, center = 0, right = 0 }
+    local height = 0
+    for _, image in ipairs(row) do
+      local align = ALIGN[image.align] and image.align or "left"
+      table.insert(groups[align], image)
+      width[align] = width[align] + image.width + gap
+      height = math.max(height, image.height)
+    end
+    -- nhóm giữa nằm chính giữa nếu không chạm hai nhóm bên cạnh
+    local center = math.floor((avail - (width.center - gap)) / 2)
+    center = math.max(width.left, math.min(center, avail - width.right - width.center + gap))
+    local start = { left = 0, center = center, right = avail - width.right + gap }
+    for align, group in pairs(groups) do
+      local x = start[align]
+      for _, image in ipairs(group) do
+        image.left, image.top = math.max(0, x), top
+        x = x + image.width + gap
+      end
+    end
+    top = top + height
+  end
+  return top
 end
 
 return M

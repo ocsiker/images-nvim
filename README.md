@@ -115,6 +115,15 @@ Có thể viết thẳng vào link, số không kèm đơn vị là pixel:
 <img src="a.png" width="300" align="right">
 ```
 
+Nhiều ảnh trên cùng một dòng được xếp cạnh nhau, hết chỗ thì xuống hàng. Không đặt kích thước thì
+chúng chia đều chiều rộng; mỗi ảnh vẫn có thể đặt riêng:
+
+```markdown
+![](a.png) ![](b.png)
+![](a.png){width=30%} ![](b.png){width=70%}
+![](a.png){align=left} ![](b.png){align=right}
+```
+
 Đặt mặc định cho mọi ảnh trong cấu hình:
 
 ```lua
