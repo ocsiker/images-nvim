@@ -9,16 +9,23 @@ M.config = {
   formats = { "png", "jpg", "jpeg", "gif", "bmp", "webp", "tif", "tiff", "avif", "heic" },
   chafa = {
     symbols = "block+sextant+space", -- Alacritty < 0.13.2: dùng "block+space"
-    font_ratio = 0.5, -- rộng / cao của một ô chữ; chỉnh nếu ảnh bị méo
+    font_ratio = "auto", -- rộng / cao của một ô chữ; đặt số (ví dụ 0.45) nếu đo sai
     args = {},
   },
   -- ảnh nằm ngay dưới dòng chứa link; ảnh thật khi hiện trọn vẹn, ký tự màu khi cuộn dở
   inline = {
     enabled = true,
     filetypes = { "markdown", "markdown.mdx", "quarto", "rmd", "vimwiki" },
-    max_width = 80,
+    max_width = 80, -- khung mặc định khi không đặt kích thước
     max_height = 20,
+    -- Kích thước cho mọi ảnh: số ô chữ (60), "50%" cửa sổ, hoặc "300px". nil: theo khung ở trên.
+    -- Đặt một chiều là đủ; ảnh luôn giữ tỉ lệ và không vượt quá cửa sổ.
+    width = nil,
+    height = nil,
+    align = "left", -- "left" | "center" | "right"
   },
+  -- khi mở thẳng file ảnh và trong khung xem trước của picker
+  view = { width = nil, height = nil, align = "center" },
   -- cửa sổ nổi khi gọi :AlacrittyImage hover
   hover = { max_width = 100, max_height = 30, border = "rounded" },
 }
@@ -96,6 +103,13 @@ function M.setup(opts)
     end,
   })
 
+  vim.api.nvim_create_autocmd("VimResized", { -- đổi cỡ chữ cũng phát VimResized
+    group = group,
+    callback = function()
+      require("alacritty-image.cell").reset()
+    end,
+  })
+
   require("alacritty-image.view").setup(group)
   require("alacritty-image.inline").setup(group)
 
@@ -107,7 +121,9 @@ function M.setup(opts)
 
   vim.api.nvim_create_user_command("AlacrittyImage", function(args)
     local sub = args.fargs[1] or "hover"
-    if sub == "hover" then
+    if sub == "size" or sub == "align" then
+      require("alacritty-image.adjust")[sub](args.fargs[2], args.bang)
+    elseif sub == "hover" then
       require("alacritty-image.hover").show()
     elseif sub == "toggle" then
       require("alacritty-image.inline").toggle()
@@ -117,9 +133,18 @@ function M.setup(opts)
       vim.notify("alacritty-image: không có lệnh " .. sub, vim.log.levels.ERROR)
     end
   end, {
-    nargs = "?",
-    complete = function()
-      return { "hover", "toggle", "info" }
+    nargs = "*",
+    bang = true,
+    complete = function(lead, line)
+      local items = { "hover", "toggle", "info", "size", "align" }
+      if line:match("size%s+%S*$") then
+        items = { "auto", "50%", "100%", "300px", "60", "60x20" }
+      elseif line:match("align%s+%S*$") then
+        items = { "left", "center", "right" }
+      end
+      return vim.tbl_filter(function(item)
+        return vim.startswith(item, lead)
+      end, items)
     end,
     desc = "Xem ảnh trong Alacritty",
   })

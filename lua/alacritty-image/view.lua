@@ -1,10 +1,12 @@
 -- Buffer ảnh: chiếm cả cửa sổ, tự vẽ lại khi đổi kích thước.
 local M = {}
+local layout = require("alacritty-image.layout")
 local ns = vim.api.nvim_create_namespace("alacritty-image.view")
 
 ---@class alacritty-image.View
 ---@field src string
 ---@field size? string kích thước lần vẽ gần nhất
+---@field attrs alacritty-image.Attrs
 ---@field job integer chống kết quả cũ về sau kết quả mới
 ---@field area? {top:integer, left:integer, width:integer, height:integer}
 local views = {} ---@type table<integer, alacritty-image.View>
@@ -24,7 +26,8 @@ local function clean_window(win)
 end
 
 local function draw(buf, view, render, width, height)
-  local left = math.max(0, math.floor((width - render.width) / 2))
+  local align = view.attrs.align or require("alacritty-image").config.view.align
+  local left = layout.left(align, width, render.width)
   local top = math.max(0, math.floor((height - render.height) / 2))
   local pixel = require("alacritty-image").backend() == "ueberzugpp"
   local pad = (" "):rep(left)
@@ -70,14 +73,15 @@ function M.refresh(buf)
     return
   end
   local stat = vim.uv.fs_stat(view.src)
-  local size = table.concat({ width, height, stat and stat.mtime.sec or 0, stat and stat.size or 0 }, ":")
+  local box_w, box_h, explicit = layout.box(view.attrs, require("alacritty-image").config.view, width, height)
+  local size = table.concat({ box_w, box_h, require("alacritty-image.cell").ratio(), width, height, stat and stat.mtime.sec or 0, stat and stat.size or 0 }, ":")
   if view.size == size then
     return
   end
   view.size = size
   view.job = view.job + 1
   local job = view.job
-  require("alacritty-image.chafa").render(view.src, width, height, function(render, err)
+  require("alacritty-image.chafa").render(view.src, box_w, box_h, explicit, function(render, err)
     if views[buf] ~= view or view.job ~= job or not vim.api.nvim_buf_is_valid(buf) then
       return
     end
@@ -99,7 +103,7 @@ function M.attach(buf, src)
     views[buf].size = nil -- :e vẽ lại từ đầu
     return M.refresh(buf)
   end
-  views[buf] = { src = src, job = 0 }
+  views[buf] = { src = src, job = 0, attrs = {} }
   vim.bo[buf].swapfile = false
   vim.bo[buf].undolevels = -1
   if vim.bo[buf].filetype ~= "image" then
@@ -110,6 +114,29 @@ function M.attach(buf, src)
   vim.schedule(function() -- cửa sổ của picker/hover có thể xuất hiện sau attach
     M.refresh(buf)
   end)
+end
+
+---@param changes table<string, string|false>
+---@return boolean buffer này có phải là ảnh không
+function M.set_attrs(buf, changes)
+  local view = views[buf]
+  if not view then
+    return false
+  end
+  for name, value in pairs(changes) do
+    view.attrs[name] = value or nil
+  end
+  view.size = nil
+  M.refresh(buf)
+  return true
+end
+
+---Vẽ lại mọi ảnh, dùng khi đổi backend hoặc cấu hình giữa chừng.
+function M.redraw()
+  for buf, view in pairs(views) do
+    view.size = nil
+    M.refresh(buf)
+  end
 end
 
 -- Ảnh của ueberzugpp luôn nằm trên cùng, nên phải ẩn khi có cửa sổ nổi che lên.
@@ -163,10 +190,26 @@ function M.sync()
       end
     end
   end
-  require("alacritty-image.ueberzug").sync(want)
+  local drawn = require("alacritty-image.ueberzug").sync(want)
+  inline.hide_covered(drawn and want or {})
 end
 
 function M.setup(group)
+  vim.api.nvim_create_autocmd("VimResized", {
+    group = group,
+    callback = function()
+      require("alacritty-image.ueberzug").restart()
+    end,
+  })
+  if vim.env.TMUX then
+    vim.api.nvim_create_autocmd("FocusGained", {
+      group = group,
+      callback = function()
+        require("alacritty-image.ueberzug").resend()
+        vim.schedule(M.sync)
+      end,
+    })
+  end
   vim.api.nvim_create_autocmd({ "BufWinEnter", "WinResized", "VimResized", "FocusGained" }, {
     group = group,
     callback = vim.schedule_wrap(function()
