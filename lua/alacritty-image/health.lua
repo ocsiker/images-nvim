@@ -13,6 +13,11 @@ function M.check()
   else
     h.error("Chưa cài chafa", { "Arch: pacman -S chafa", "Debian/Ubuntu: apt install chafa", "macOS: brew install chafa" })
   end
+  if vim.fn.executable("curl") == 1 then
+    h.ok("curl: tải được ảnh từ internet")
+  else
+    h.warn("Chưa cài curl nên không hiện được ảnh từ internet")
+  end
   local backend, reason = require("alacritty-image").backend()
   h.info(("Backend đang dùng: %s (%s)"):format(backend, reason))
   if vim.o.termguicolors then

@@ -1,10 +1,6 @@
 local M = {}
 
-function M.show()
-  local path = require("alacritty-image.links").at_cursor()
-  if not path then
-    return vim.notify("alacritty-image: không có ảnh nào dưới con trỏ", vim.log.levels.WARN)
-  end
+local function open(path, name)
   local opts = require("alacritty-image").config.hover
   local width = math.min(opts.max_width, vim.o.columns - 4)
   local height = math.min(opts.max_height, vim.o.lines - 6)
@@ -27,7 +23,7 @@ function M.show()
       height = render.height,
       style = "minimal",
       border = opts.border,
-      title = " " .. vim.fs.basename(path) .. " ",
+      title = " " .. name .. " ",
       zindex = 60,
     })
     require("alacritty-image.view").attach(buf, path)
@@ -41,6 +37,25 @@ function M.show()
         pcall(vim.api.nvim_win_close, win, true)
       end,
     })
+  end)
+end
+
+function M.show()
+  local path, url = require("alacritty-image.links").at_cursor()
+  if path then
+    return open(path, vim.fs.basename(path))
+  elseif not url then
+    return vim.notify("alacritty-image: không có ảnh nào dưới con trỏ", vim.log.levels.WARN)
+  end
+  local win, cursor = vim.api.nvim_get_current_win(), vim.api.nvim_win_get_cursor(0)
+  require("alacritty-image.remote").fetch(url, function(file, err)
+    if not file then
+      return vim.notify("alacritty-image: không tải được " .. url .. "\n" .. err, vim.log.levels.ERROR)
+    end
+    -- người dùng đã đi chỗ khác trong lúc chờ tải
+    if vim.api.nvim_get_current_win() == win and vim.deep_equal(cursor, vim.api.nvim_win_get_cursor(win)) then
+      open(file, vim.fs.basename((url:gsub("[?#].*", ""))))
+    end
   end)
 end
 

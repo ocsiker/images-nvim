@@ -40,11 +40,15 @@ local function update(buf)
   for i, line in ipairs(vim.api.nvim_buf_get_lines(buf, first, last, false)) do
     for _, link in ipairs(require("alacritty-image.links").in_line(buf, line)) do
       local row = first + i - 1
-      local stat = vim.uv.fs_stat(link.path)
+      link.path = link.path or require("alacritty-image.remote").get(link.url)
+      local stat = link.path and vim.uv.fs_stat(link.path)
       local w, h, explicit = layout.box(link.attrs, cfg, avail_w, avail_h)
       local align = link.attrs.align or cfg.align
-      items[#items + 1] = { row = row, path = link.path, width = w, height = h, explicit = explicit, align = align, link = link }
-      sig[#sig + 1] = table.concat({ row, link.path, stat and stat.mtime.sec or 0, w, h, tostring(explicit), align }, ":")
+      if stat then
+        items[#items + 1] =
+          { row = row, path = link.path, width = w, height = h, explicit = explicit, align = align, link = link }
+      end
+      sig[#sig + 1] = table.concat({ row, link.path or link.url, stat and stat.mtime.sec or 0, w, h, tostring(explicit), align }, ":")
     end
   end
   local key = table.concat(sig, "\0")

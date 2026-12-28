@@ -1,5 +1,6 @@
 -- Tìm link ảnh trong văn bản, đọc/ghi kích thước và căn lề đi kèm link.
 local M = {}
+local remote = require("alacritty-image.remote")
 local layout = require("alacritty-image.layout")
 
 ---@param buf integer
@@ -58,7 +59,8 @@ local function named_attrs(text)
 end
 
 ---@class alacritty-image.Link
----@field path string
+---@field path string? file trên máy
+---@field url string? ảnh trên mạng
 ---@field from integer
 ---@field to integer
 ---@field kind "markdown"|"html"
@@ -100,10 +102,12 @@ function M.in_line(buf, line)
           attrs = vim.tbl_extend("force", attrs, named_attrs(block))
         end
       end
-      local path = link and M.resolve(buf, link)
-      if path then
+      link = link and vim.trim(link)
+      local url = link and remote.is_url(link) and link or nil
+      local path = link and not url and M.resolve(buf, link) or nil
+      if path or url then
         found[#found + 1] =
-          { path = path, from = s, to = e, attrs = attrs, kind = matcher[2] == "html" and "html" or "markdown" }
+          { path = path, url = url, from = s, to = e, attrs = attrs, kind = matcher[2] == "html" and "html" or "markdown" }
       end
       pos = e + 1
     end
@@ -127,10 +131,17 @@ function M.link_at_cursor()
   return found[1]
 end
 
+---@return string? path, string? url
 function M.at_cursor()
   local link = M.link_at_cursor()
-  local cfile = M.resolve(vim.api.nvim_get_current_buf(), vim.fn.expand("<cfile>"))
-  return cfile or (link and link.path)
+  if link and link.url then
+    return nil, link.url
+  end
+  local cfile = vim.fn.expand("<cfile>")
+  if remote.is_url(cfile) and require("alacritty-image").supports((cfile:gsub("[?#].*", ""))) then
+    return nil, cfile
+  end
+  return M.resolve(vim.api.nvim_get_current_buf(), cfile) or (link and link.path)
 end
 
 ---Ghi thuộc tính vào chính link trong văn bản. `false` nghĩa là xoá thuộc tính đó.
