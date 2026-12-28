@@ -54,6 +54,20 @@ Cần Neovim 0.11 trở lên.
 - `:Image hover`: ảnh dưới con trỏ, trong cửa sổ nổi.
 - `:Image toggle`: bật/tắt ảnh trong markdown.
 
+### Ảnh từ internet
+
+Viết link như ảnh trên máy:
+
+```markdown
+![mô tả](https://example.com/anh.jpg)
+![mô tả](https://example.com/anh.jpg){width=50% align=center}
+![mô tả](<https://example.com/anh (1).jpg>)
+```
+
+Ảnh được tải bằng `curl` khi sắp hiện ra và lưu trong `~/.cache/nvim/alacritty-image`, nên lần sau mở
+không cần mạng. `:Image clear` xoá bộ nhớ đệm. Trang chứa ảnh sẽ biết bạn vừa mở file; tắt tự tải bằng
+`opts = { remote = { enabled = false } }`, khi đó `:Image hover` vẫn tải ảnh dưới con trỏ.
+
 ### Phím tắt
 
 Dùng trong markdown (đặt con trỏ trên dòng có ảnh) và khi mở thẳng file ảnh:
@@ -113,5 +127,5 @@ Mọi tuỳ chọn và giá trị mặc định nằm ở đầu `lua/alacritty-
 
 - Ảnh trong markdown cuộn dở, hoặc bị cửa sổ nổi che, tạm hiện bằng ký tự màu.
 - GIF trong bản vẽ chafa chỉ hiện khung đầu.
-- Chưa tải ảnh từ URL.
+- Ảnh SVG từ internet (thường là huy hiệu trong README) không được hiện.
 - Tỉ lệ ô chữ được đo tự động. Nếu ảnh ký tự vẫn méo, đặt `chafa.font_ratio` bằng một số.

@@ -26,6 +26,8 @@ M.config = {
   },
   -- khi mở thẳng file ảnh và trong khung xem trước của picker
   view = { width = nil, height = nil, align = "center" },
+  -- ảnh http(s) trong markdown: tự tải về bộ nhớ đệm khi ảnh sắp hiện ra
+  remote = { enabled = true, max_mb = 20 },
   -- phím tắt trong markdown và buffer ảnh; false để tắt hết, hoặc false cho từng phím
   keys = {
     prefix = "<leader>i",
@@ -142,6 +144,10 @@ function M.setup(opts)
       require("alacritty-image.hover").show()
     elseif sub == "toggle" then
       require("alacritty-image.inline").toggle()
+    elseif sub == "clear" then
+      require("alacritty-image.remote").clear()
+      vim.notify("alacritty-image: đã xoá ảnh tải về")
+      require("alacritty-image.inline").redraw()
     elseif sub == "info" then
       vim.cmd("checkhealth alacritty-image")
     else
@@ -152,7 +158,7 @@ function M.setup(opts)
     nargs = "*",
     bang = true,
     complete = function(lead, line)
-      local items = { "hover", "toggle", "info", "size", "align" }
+      local items = { "hover", "toggle", "info", "clear", "size", "align" }
       if line:match("size%s+%S*$") then
         items = { "auto", "+", "-", "50%", "100%", "300px", "60", "60x20" }
       elseif line:match("align%s+%S*$") then
