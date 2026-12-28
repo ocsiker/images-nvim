@@ -9,7 +9,7 @@ local actions = {
   smaller = { "Image size -", "Thu nhỏ" },
   reset = { "Image size auto", "Kích thước mặc định" },
   hover = { "Image hover", "Xem trong cửa sổ nổi" },
-  toggle = { "Image toggle", "Hiện/ẩn ảnh dưới con trỏ" },
+  toggle = { "Image toggle", "Hiện/ẩn ảnh trên dòng này" },
   toggle_all = { "Image! toggle", "Hiện/ẩn mọi ảnh trong văn bản" },
 }
 

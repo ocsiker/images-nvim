@@ -68,14 +68,10 @@ local function all_shown(buf)
   return shown[buf]
 end
 
-local function flip_mark(buf, row, link)
-  local pos = { row, link.from - 1 }
-  local mark = vim.api.nvim_buf_get_extmarks(buf, flip_ns, pos, pos, {})[1]
-  return mark and mark[1]
-end
-
 local function is_shown(buf, row, link)
-  return all_shown(buf) ~= (flip_mark(buf, row, link) ~= nil)
+  local pos = { row, link.from - 1 }
+  local flipped = #vim.api.nvim_buf_get_extmarks(buf, flip_ns, pos, pos, {}) > 0
+  return all_shown(buf) ~= flipped
 end
 
 local function active(buf)
@@ -287,19 +283,22 @@ local function schedule(buf)
   end))
 end
 
----Hiện/ẩn ảnh dưới con trỏ.
+---Hiện mọi ảnh trên dòng của con trỏ; nếu tất cả đang hiện thì ẩn hết.
 function M.toggle()
   local buf = vim.api.nvim_get_current_buf()
-  local link = require("alacritty-image.links").link_at_cursor()
-  if not active(buf) or not link then
+  local links = require("alacritty-image.links").in_line(buf, vim.api.nvim_get_current_line())
+  if not active(buf) or #links == 0 then
     return vim.notify("alacritty-image: không có link ảnh trên dòng này", vim.log.levels.WARN)
   end
   local row = vim.api.nvim_win_get_cursor(0)[1] - 1
-  local mark = flip_mark(buf, row, link)
-  if mark then
-    vim.api.nvim_buf_del_extmark(buf, flip_ns, mark)
-  else
-    vim.api.nvim_buf_set_extmark(buf, flip_ns, row, link.from - 1, {})
+  local show = vim.iter(links):any(function(link)
+    return not is_shown(buf, row, link)
+  end)
+  vim.api.nvim_buf_clear_namespace(buf, flip_ns, row, row + 1)
+  if show ~= all_shown(buf) then
+    for _, link in ipairs(links) do
+      vim.api.nvim_buf_set_extmark(buf, flip_ns, row, link.from - 1, {})
+    end
   end
   update(buf)
 end
