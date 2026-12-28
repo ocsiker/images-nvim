@@ -1,13 +1,15 @@
 -- Ảnh trong markdown, vẽ thành virt_lines ngay dưới dòng chứa link.
 -- Khi có ueberzugpp, ảnh thật được đặt đè lên đúng chỗ đó mỗi khi nó hiện trọn vẹn;
--- lúc cuộn dở một phần hoặc bị cửa sổ nổi che thì bản vẽ bằng ký tự lộ ra thay thế.
+-- khi đó bản vẽ bằng ký tự được thay bằng dòng trống để không lộ ra quanh mép ảnh.
+-- Lúc cuộn dở một phần hoặc bị cửa sổ nổi che thì bản vẽ bằng ký tự hiện trở lại.
 local M = {}
+local layout = require("alacritty-image.layout")
 local ns = vim.api.nvim_create_namespace("alacritty-image.inline")
 local MARGIN = 40 -- vẽ trước vài dòng ngoài màn hình để cuộn không bị giật
 local generation = {} ---@type table<integer, integer>
 local timers = {} ---@type table<integer, uv.uv_timer_t>
 local drawn = {} ---@type table<integer, string>
-local placed = {} ---@type table<integer, table<integer, {path:string, width:integer, height:integer}[]>>
+local placed = {} ---@type table<integer, table<integer, {path:string, left:integer, width:integer, height:integer, lines:table, hidden:boolean}>>
 
 local function active(buf)
   local cfg = require("alacritty-image").config.inline
@@ -29,16 +31,20 @@ local function update(buf)
   end
   local cfg = require("alacritty-image").config.inline
   local info = vim.fn.getwininfo(win)[1]
-  local width = math.min(cfg.max_width, info.width - info.textoff)
+  local avail_w = info.width - info.textoff
+  -- ảnh thật chỉ vẽ được khi hiện trọn vẹn, nên không để ảnh cao hơn cửa sổ
+  local avail_h = math.max(1, info.height - 2)
   local first = math.max(0, info.topline - 1 - MARGIN)
   local last = info.botline + MARGIN
-  local items, sig = {}, { width }
+  local items, sig = {}, { avail_w, require("alacritty-image.cell").ratio() }
   for i, line in ipairs(vim.api.nvim_buf_get_lines(buf, first, last, false)) do
     for _, link in ipairs(require("alacritty-image.links").in_line(buf, line)) do
       local row = first + i - 1
       local stat = vim.uv.fs_stat(link.path)
-      items[#items + 1] = { row = row, path = link.path }
-      sig[#sig + 1] = row .. link.path .. (stat and stat.mtime.sec or 0)
+      local w, h, explicit = layout.box(link.attrs, cfg, avail_w, avail_h)
+      local align = link.attrs.align or cfg.align
+      items[#items + 1] = { row = row, path = link.path, width = w, height = h, explicit = explicit, align = align }
+      sig[#sig + 1] = table.concat({ row, link.path, stat and stat.mtime.sec or 0, w, h, tostring(explicit), align }, ":")
     end
   end
   local key = table.concat(sig, "\0")
@@ -59,9 +65,22 @@ local function update(buf)
     local count = vim.api.nvim_buf_line_count(buf)
     for i, item in ipairs(items) do
       if results[i] and item.row < count then
-        local render = results[i]
-        local id = vim.api.nvim_buf_set_extmark(buf, ns, item.row, 0, { virt_lines = render.lines })
-        placed[buf][id] = { path = item.path, width = render.width, height = render.height }
+        local render, lines = results[i], results[i].lines
+        local left = layout.left(item.align, avail_w, render.width)
+        if left > 0 then
+          lines = vim.tbl_map(function(chunks)
+            return vim.list_extend({ { (" "):rep(left) } }, chunks)
+          end, lines)
+        end
+        local id = vim.api.nvim_buf_set_extmark(buf, ns, item.row, 0, { virt_lines = lines })
+        placed[buf][id] = {
+          path = item.path,
+          left = left,
+          width = render.width,
+          height = render.height,
+          lines = lines,
+          hidden = false,
+        }
       end
     end
   end
@@ -69,7 +88,7 @@ local function update(buf)
     return finish()
   end
   for i, item in ipairs(items) do
-    require("alacritty-image.chafa").render(item.path, width, cfg.max_height, function(render)
+    require("alacritty-image.chafa").render(item.path, item.width, item.height, item.explicit, function(render)
       results[i] = render
       left = left - 1
       if left == 0 then
@@ -108,7 +127,7 @@ function M.rects(win)
       if pos.row > 0 and not folded and top + item.height <= bottom then
         rects["inline-" .. win .. "-" .. id] = {
           path = item.path,
-          x = info.wincol - 1 + info.textoff,
+          x = info.wincol - 1 + info.textoff + item.left,
           y = top - 1,
           width = item.width,
           height = item.height,
@@ -117,6 +136,43 @@ function M.rects(win)
     end
   end
   return rects
+end
+
+---Ẩn bản vẽ bằng ký tự của những ảnh đã có ảnh thật đè lên ở mọi cửa sổ đang hiện nó.
+---@param shown table<string, table>
+function M.hide_covered(shown)
+  for buf, items in pairs(placed) do
+    if vim.api.nvim_buf_is_valid(buf) then
+      local wins = vim.tbl_filter(function(win)
+        return vim.api.nvim_win_get_buf(win) == buf
+      end, vim.api.nvim_tabpage_list_wins(0))
+      for id, item in pairs(items) do
+        local mark = vim.api.nvim_buf_get_extmark_by_id(buf, ns, id, {})
+        local seen, hidden = false, true
+        for _, win in ipairs(wins) do
+          local info = vim.fn.getwininfo(win)[1]
+          if mark[1] and mark[1] + 1 <= info.botline and mark[1] + 1 >= info.topline - 1 then
+            seen = true
+            hidden = hidden and shown["inline-" .. win .. "-" .. id] ~= nil
+          end
+        end
+        hidden = seen and hidden
+        if mark[1] and hidden ~= item.hidden then
+          item.hidden = hidden
+          local lines = item.lines
+          if hidden then
+            lines = {}
+            for i = 1, item.height do
+              lines[i] = { { " " } }
+            end
+          end
+          vim.api.nvim_buf_set_extmark(buf, ns, mark[1], mark[2], { id = id, virt_lines = lines })
+          -- Neovim không vẽ lại virt_lines vừa đổi nếu chúng nằm sát đáy cửa sổ
+          pcall(vim.api.nvim__redraw, { buf = buf, valid = false })
+        end
+      end
+    end
+  end
 end
 
 local function schedule(buf)
@@ -132,6 +188,10 @@ end
 function M.toggle()
   local cfg = require("alacritty-image").config.inline
   cfg.enabled = not cfg.enabled
+  M.redraw()
+end
+
+function M.redraw()
   for _, win in ipairs(vim.api.nvim_list_wins()) do
     update(vim.api.nvim_win_get_buf(win))
   end

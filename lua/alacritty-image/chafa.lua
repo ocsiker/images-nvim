@@ -114,8 +114,9 @@ end
 ---@param path string
 ---@param width integer
 ---@param height integer
+---@param stretch boolean phóng to ảnh nhỏ cho vừa khung
 ---@param cb fun(render?: alacritty-image.Render, err?: string)
-function M.render(path, width, height, cb)
+function M.render(path, width, height, stretch, cb)
   local stat = vim.uv.fs_stat(path)
   if not stat then
     return cb(nil, "Không tìm thấy file: " .. path)
@@ -124,7 +125,8 @@ function M.render(path, width, height, cb)
     return cb(nil, "Chưa cài chafa. Xem :checkhealth alacritty-image")
   end
   local opts = require("alacritty-image").config.chafa
-  local key = table.concat({ path, stat.mtime.sec, stat.mtime.nsec, stat.size, width, height }, "\0")
+  local ratio = require("alacritty-image.cell").ratio()
+  local key = table.concat({ path, ratio, stat.mtime.sec, stat.mtime.nsec, stat.size, width, height, tostring(stretch) }, "\0")
   if cache[key] then
     return cb(cache[key])
   end
@@ -136,8 +138,11 @@ function M.render(path, width, height, cb)
   if has_probe then
     vim.list_extend(cmd, { "--probe", "off" }) -- chafa mới hỏi terminal, sẽ lẫn vào phím gõ của Neovim
   end
-  vim.list_extend(cmd, { "--symbols", opts.symbols, "--font-ratio", tostring(opts.font_ratio) })
+  vim.list_extend(cmd, { "--symbols", opts.symbols, "--font-ratio", ("%.4f"):format(ratio) })
   vim.list_extend(cmd, { "--size", ("%dx%d"):format(math.max(width, 1), math.max(height, 1)) })
+  if stretch then
+    vim.list_extend(cmd, { "--scale", "max" })
+  end
   vim.list_extend(cmd, opts.args)
   cmd[#cmd + 1] = "--"
 

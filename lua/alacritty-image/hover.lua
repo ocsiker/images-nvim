@@ -9,7 +9,7 @@ function M.show()
   local width = math.min(opts.max_width, vim.o.columns - 4)
   local height = math.min(opts.max_height, vim.o.lines - 6)
   local origin = vim.api.nvim_get_current_win()
-  require("alacritty-image.chafa").render(path, width, height, function(render, err)
+  require("alacritty-image.chafa").render(path, width, height, false, function(render, err)
     if not render then
       return vim.notify("alacritty-image: " .. err, vim.log.levels.ERROR)
     end

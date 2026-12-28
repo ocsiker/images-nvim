@@ -38,7 +38,14 @@ Alacritty không có giao thức ảnh, nên plugin dùng hai cách:
    set -as terminal-features ",alacritty*:RGB,xterm-256color:RGB"
    set -g focus-events on
    ```
-4. Chạy `:checkhealth alacritty-image`.
+4. Thêm vào `alacritty.toml`. Nếu thiếu, ảnh có thể lệch tối đa nửa ô chữ, vì ueberzugpp
+   giả định phần lề dư được chia đều hai bên:
+
+   ```toml
+   [window]
+   dynamic_padding = true
+   ```
+5. Chạy `:checkhealth alacritty-image`.
 
 Cần Neovim 0.11 trở lên.
 
@@ -50,6 +57,41 @@ Cần Neovim 0.11 trở lên.
 - `:AlacrittyImage hover`: ảnh dưới con trỏ, trong cửa sổ nổi.
 - `:AlacrittyImage toggle`: bật/tắt ảnh trong markdown.
 
+### Kích thước và vị trí
+
+| Lệnh | Tác dụng |
+| --- | --- |
+| `:AlacrittyImage size 50%` | rộng bằng nửa cửa sổ |
+| `:AlacrittyImage size 60` | rộng 60 ô chữ |
+| `:AlacrittyImage size 300px` | rộng 300 pixel |
+| `:AlacrittyImage size 60x20` | nằm gọn trong khung 60 cột, 20 dòng |
+| `:AlacrittyImage size auto` | về kích thước mặc định |
+| `:AlacrittyImage align center` | căn `left`, `center` hoặc `right` |
+
+Trong markdown, lệnh áp dụng cho ảnh trên dòng của con trỏ và ghi vào chính link đó, nên lần sau
+mở lại vẫn giữ nguyên. Thêm `!` (`:AlacrittyImage! align center`) để áp dụng cho mọi ảnh trong
+phiên này; ảnh có thuộc tính riêng vẫn giữ thuộc tính của nó.
+
+Có thể viết thẳng vào link, số không kèm đơn vị là pixel:
+
+```markdown
+![alt](a.png){width=50% align=center}
+![alt|300](a.png)
+![[a.png|300x200]]
+<img src="a.png" width="300" align="right">
+```
+
+Đặt mặc định cho mọi ảnh trong cấu hình:
+
+```lua
+opts = {
+  inline = { width = "50%", align = "center" }, -- ảnh trong markdown
+  view = { align = "center" }, -- khi mở thẳng file ảnh
+},
+```
+
+Ảnh luôn giữ tỉ lệ và không vượt quá cửa sổ.
+
 Mọi tuỳ chọn và giá trị mặc định nằm ở đầu `lua/alacritty-image/init.lua`.
 
 ## Giới hạn
@@ -57,4 +99,4 @@ Mọi tuỳ chọn và giá trị mặc định nằm ở đầu `lua/alacritty-
 - Ảnh trong markdown cuộn dở, hoặc bị cửa sổ nổi che, tạm hiện bằng ký tự màu.
 - GIF trong bản vẽ chafa chỉ hiện khung đầu.
 - Chưa tải ảnh từ URL.
-- Nếu ảnh bị méo hoặc có viền thừa, chỉnh `chafa.font_ratio` (rộng/cao của một ô chữ).
+- Tỉ lệ ô chữ được đo tự động. Nếu ảnh ký tự vẫn méo, đặt `chafa.font_ratio` bằng một số.
