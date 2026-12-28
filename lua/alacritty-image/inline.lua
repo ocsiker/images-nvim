@@ -9,7 +9,7 @@ local MARGIN = 40 -- vẽ trước vài dòng ngoài màn hình để cuộn kh�
 local generation = {} ---@type table<integer, integer>
 local timers = {} ---@type table<integer, uv.uv_timer_t>
 local drawn = {} ---@type table<integer, string>
-local placed = {} ---@type table<integer, table<integer, {path:string, left:integer, width:integer, height:integer, lines:table, hidden:boolean}>>
+local placed = {} ---@type table<integer, table<integer, {path:string, from:integer, spec:string?, left:integer, width:integer, height:integer, lines:table, hidden:boolean}>>
 
 local function active(buf)
   local cfg = require("alacritty-image").config.inline
@@ -43,7 +43,7 @@ local function update(buf)
       local stat = vim.uv.fs_stat(link.path)
       local w, h, explicit = layout.box(link.attrs, cfg, avail_w, avail_h)
       local align = link.attrs.align or cfg.align
-      items[#items + 1] = { row = row, path = link.path, width = w, height = h, explicit = explicit, align = align }
+      items[#items + 1] = { row = row, path = link.path, width = w, height = h, explicit = explicit, align = align, link = link }
       sig[#sig + 1] = table.concat({ row, link.path, stat and stat.mtime.sec or 0, w, h, tostring(explicit), align }, ":")
     end
   end
@@ -80,6 +80,8 @@ local function update(buf)
           height = render.height,
           lines = lines,
           hidden = false,
+          from = item.link.from,
+          spec = item.link.attrs.width,
         }
       end
     end
@@ -95,6 +97,18 @@ local function update(buf)
         finish()
       end
     end)
+  end
+end
+
+---@param link alacritty-image.Link
+---@return number? phần trăm bề rộng cửa sổ; nil nếu bản đang hiện chưa theo kịp link
+function M.width_percent(buf, row, link)
+  local info = vim.fn.getwininfo(vim.api.nvim_get_current_win())[1]
+  for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, ns, { row, 0 }, { row, -1 }, {})) do
+    local item = (placed[buf] or {})[mark[1]]
+    if item and item.from == link.from and item.spec == link.attrs.width then
+      return item.width / (info.width - info.textoff) * 100
+    end
   end
 end
 

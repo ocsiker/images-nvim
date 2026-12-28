@@ -26,7 +26,20 @@ M.config = {
   },
   -- khi mở thẳng file ảnh và trong khung xem trước của picker
   view = { width = nil, height = nil, align = "center" },
-  -- cửa sổ nổi khi gọi :AlacrittyImage hover
+  -- phím tắt trong markdown và buffer ảnh; false để tắt hết, hoặc false cho từng phím
+  keys = {
+    prefix = "<leader>i",
+    left = "l",
+    center = "c",
+    right = "r",
+    bigger = "+",
+    smaller = "-",
+    reset = "0",
+    hover = "v",
+    toggle = "t",
+    repeat_mode = "<space>", -- giữ bảng phím mở để bấm liên tiếp (cần which-key)
+  },
+  -- cửa sổ nổi khi gọi :Image hover
   hover = { max_width = 100, max_height = 30, border = "rounded" },
 }
 
@@ -119,7 +132,9 @@ function M.setup(opts)
     vim.api.nvim_create_autocmd("VimEnter", { group = group, once = true, callback = patch_snacks })
   end
 
-  vim.api.nvim_create_user_command("AlacrittyImage", function(args)
+  require("alacritty-image.keymaps").setup(group)
+
+  local function command(args)
     local sub = args.fargs[1] or "hover"
     if sub == "size" or sub == "align" then
       require("alacritty-image.adjust")[sub](args.fargs[2], args.bang)
@@ -132,13 +147,14 @@ function M.setup(opts)
     else
       vim.notify("alacritty-image: không có lệnh " .. sub, vim.log.levels.ERROR)
     end
-  end, {
+  end
+  local spec = {
     nargs = "*",
     bang = true,
     complete = function(lead, line)
       local items = { "hover", "toggle", "info", "size", "align" }
       if line:match("size%s+%S*$") then
-        items = { "auto", "50%", "100%", "300px", "60", "60x20" }
+        items = { "auto", "+", "-", "50%", "100%", "300px", "60", "60x20" }
       elseif line:match("align%s+%S*$") then
         items = { "left", "center", "right" }
       end
@@ -146,8 +162,10 @@ function M.setup(opts)
         return vim.startswith(item, lead)
       end, items)
     end,
-    desc = "Xem ảnh trong Alacritty",
-  })
+    desc = "Xem và chỉnh ảnh",
+  }
+  vim.api.nvim_create_user_command("Image", command, spec)
+  vim.api.nvim_create_user_command("AlacrittyImage", command, spec) -- tên cũ
 end
 
 return M
