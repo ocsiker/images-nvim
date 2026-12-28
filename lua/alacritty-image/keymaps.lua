@@ -9,14 +9,19 @@ local actions = {
   smaller = { "Image size -", "Thu nhỏ" },
   reset = { "Image size auto", "Kích thước mặc định" },
   hover = { "Image hover", "Xem trong cửa sổ nổi" },
-  toggle = { "Image toggle", "Bật/tắt ảnh trong văn bản" },
+  toggle = { "Image toggle", "Hiện/ẩn ảnh dưới con trỏ" },
+  toggle_all = { "Image! toggle", "Hiện/ẩn mọi ảnh trong văn bản" },
 }
 
-local function attach(buf)
+local function attach(buf, is_image)
   local keys = require("alacritty-image").config.keys
   for name, action in pairs(actions) do
-    if keys[name] then
-      vim.keymap.set("n", keys.prefix .. keys[name], "<cmd>" .. action[1] .. "<cr>", { buffer = buf, desc = action[2] })
+    local list = type(keys[name]) == "table" and keys[name] or { keys[name] or nil }
+    if not (is_image and name:match("^toggle")) then
+      for _, key in ipairs(list) do
+        local lhs = key:sub(1, 1) == "<" and key or keys.prefix .. key
+        vim.keymap.set("n", lhs, "<cmd>" .. action[1] .. "<cr>", { buffer = buf, desc = action[2] })
+      end
     end
   end
   local ok, wk = pcall(require, "which-key")
@@ -40,7 +45,7 @@ function M.setup(group)
     group = group,
     callback = function(ev)
       if ev.match == "image" or vim.tbl_contains(config.inline.filetypes, ev.match) then
-        attach(ev.buf)
+        attach(ev.buf, ev.match == "image")
       end
     end,
   })

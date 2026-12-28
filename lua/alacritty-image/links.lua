@@ -183,7 +183,9 @@ function M.write_attrs(link, changes)
     block = vim.trim(block)
     text = text .. (block ~= "" and "{" .. block .. "}" or "")
   end
-  vim.api.nvim_set_current_line(line:sub(1, link.from - 1) .. text .. line:sub(link.to + 1))
+  -- chỉ thay đoạn của link, để các extmark khác trên dòng giữ nguyên chỗ
+  local row = vim.api.nvim_win_get_cursor(0)[1] - 1
+  vim.api.nvim_buf_set_text(0, row, link.from - 1, row, link.to, { text })
 end
 
 return M
