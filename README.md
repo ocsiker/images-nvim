@@ -65,7 +65,14 @@ Viết link như ảnh trên máy:
 ```
 
 Ảnh được tải bằng `curl` khi sắp hiện ra và lưu trong `~/.cache/nvim/alacritty-image`, nên lần sau mở
-không cần mạng. `:Image clear` xoá bộ nhớ đệm. Trang chứa ảnh sẽ biết bạn vừa mở file; tắt tự tải bằng
+không cần mạng. `:Image clear` xoá bộ nhớ đệm. Mặc định ảnh được giữ mãi; đặt `keep` để tự xoá:
+
+```lua
+opts = { remote = { keep = "session" } }, -- xoá khi thoát Neovim
+opts = { remote = { keep = 7 } }, -- xoá ảnh đã tải quá 7 ngày, kiểm tra mỗi lần mở Neovim
+```
+
+Trang chứa ảnh sẽ biết bạn vừa mở file; tắt tự tải bằng
 `opts = { remote = { enabled = false } }`, khi đó `:Image hover` vẫn tải ảnh dưới con trỏ.
 
 ### Phím tắt
