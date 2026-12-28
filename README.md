@@ -26,9 +26,6 @@ Alacritty không có giao thức ảnh, nên plugin dùng hai cách:
        main = "alacritty-image",
        lazy = false,
        opts = {},
-       keys = {
-         { "<leader>ci", "<cmd>AlacrittyImage hover<cr>", desc = "Xem ảnh dưới con trỏ" },
-       },
      },
    }
    ```
@@ -54,22 +51,38 @@ Cần Neovim 0.11 trở lên.
 - Mở file ảnh (`:e a.png`, explorer...) để xem ảnh trong buffer.
 - Picker của LazyVim (`<leader><space>`) xem trước được ảnh.
 - Markdown: ảnh hiện dưới dòng chứa `![](a.png)`, `![[a.png]]` hoặc `<img src="a.png">`.
-- `:AlacrittyImage hover`: ảnh dưới con trỏ, trong cửa sổ nổi.
-- `:AlacrittyImage toggle`: bật/tắt ảnh trong markdown.
+- `:Image hover`: ảnh dưới con trỏ, trong cửa sổ nổi.
+- `:Image toggle`: bật/tắt ảnh trong markdown.
+
+### Phím tắt
+
+Dùng trong markdown (đặt con trỏ trên dòng có ảnh) và khi mở thẳng file ảnh:
+
+| Phím | Tác dụng |
+| --- | --- |
+| `<leader>il` / `ic` / `ir` | căn trái / giữa / phải |
+| `<leader>i+` / `i-` | phóng to / thu nhỏ 10% bề rộng cửa sổ |
+| `<leader>i0` | kích thước mặc định |
+| `<leader>iv` | xem trong cửa sổ nổi |
+| `<leader>it` | bật/tắt ảnh trong văn bản |
+| `<leader>i<space>` | giữ bảng phím mở để bấm liên tiếp, `Esc` để thoát |
+
+Đổi phím bằng `opts = { keys = { prefix = "<leader>m", center = "m" } }`, tắt hết bằng `keys = false`.
 
 ### Kích thước và vị trí
 
 | Lệnh | Tác dụng |
 | --- | --- |
-| `:AlacrittyImage size 50%` | rộng bằng nửa cửa sổ |
-| `:AlacrittyImage size 60` | rộng 60 ô chữ |
-| `:AlacrittyImage size 300px` | rộng 300 pixel |
-| `:AlacrittyImage size 60x20` | nằm gọn trong khung 60 cột, 20 dòng |
-| `:AlacrittyImage size auto` | về kích thước mặc định |
-| `:AlacrittyImage align center` | căn `left`, `center` hoặc `right` |
+| `:Image size 50%` | rộng bằng nửa cửa sổ |
+| `:Image size 60` | rộng 60 ô chữ |
+| `:Image size 300px` | rộng 300 pixel |
+| `:Image size 60x20` | nằm gọn trong khung 60 cột, 20 dòng |
+| `:Image size +` / `-` | phóng to / thu nhỏ một nấc 10% |
+| `:Image size auto` | về kích thước mặc định |
+| `:Image align center` | căn `left`, `center` hoặc `right` |
 
 Trong markdown, lệnh áp dụng cho ảnh trên dòng của con trỏ và ghi vào chính link đó, nên lần sau
-mở lại vẫn giữ nguyên. Thêm `!` (`:AlacrittyImage! align center`) để áp dụng cho mọi ảnh trong
+mở lại vẫn giữ nguyên. Thêm `!` (`:Image! align center`) để áp dụng cho mọi ảnh trong
 phiên này; ảnh có thuộc tính riêng vẫn giữ thuộc tính của nó.
 
 Có thể viết thẳng vào link, số không kèm đơn vị là pixel:
@@ -91,6 +104,8 @@ opts = {
 ```
 
 Ảnh luôn giữ tỉ lệ và không vượt quá cửa sổ.
+
+Lệnh cũ `:AlacrittyImage` vẫn chạy.
 
 Mọi tuỳ chọn và giá trị mặc định nằm ở đầu `lua/alacritty-image/init.lua`.
 

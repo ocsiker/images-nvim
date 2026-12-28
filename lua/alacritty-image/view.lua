@@ -7,6 +7,7 @@ local ns = vim.api.nvim_create_namespace("alacritty-image.view")
 ---@field src string
 ---@field size? string kích thước lần vẽ gần nhất
 ---@field attrs alacritty-image.Attrs
+---@field drawing? boolean
 ---@field job integer chống kết quả cũ về sau kết quả mới
 ---@field area? {top:integer, left:integer, width:integer, height:integer}
 local views = {} ---@type table<integer, alacritty-image.View>
@@ -81,10 +82,12 @@ function M.refresh(buf)
   view.size = size
   view.job = view.job + 1
   local job = view.job
+  view.drawing = true
   require("alacritty-image.chafa").render(view.src, box_w, box_h, explicit, function(render, err)
     if views[buf] ~= view or view.job ~= job or not vim.api.nvim_buf_is_valid(buf) then
       return
     end
+    view.drawing = false
     if render then
       draw(buf, view, render, width, height)
     else
@@ -129,6 +132,20 @@ function M.set_attrs(buf, changes)
   view.size = nil
   M.refresh(buf)
   return true
+end
+
+---@return number? phần trăm bề rộng cửa sổ mà ảnh đang chiếm; nil nếu không phải buffer ảnh
+function M.width_percent(buf)
+  local view = views[buf]
+  if not view then
+    return
+  end
+  local pending = tostring(view.attrs.width or ""):match("^([%d.]+)%%$")
+  if view.drawing and pending then
+    return tonumber(pending)
+  end
+  local info = vim.fn.getwininfo(vim.api.nvim_get_current_win())[1]
+  return view.area and view.area.width / (info.width - info.textoff) * 100 or 50
 end
 
 ---Vẽ lại mọi ảnh, dùng khi đổi backend hoặc cấu hình giữa chừng.
