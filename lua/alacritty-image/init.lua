@@ -44,7 +44,7 @@ M.config = {
     smaller = "-",
     reset = "0",
     hover = "v",
-    toggle = { "t", "<leader>t" }, -- hiện/ẩn ảnh dưới con trỏ
+    toggle = { "t", "<leader>t" }, -- hiện/ẩn các ảnh trên dòng của con trỏ
     toggle_all = { "T", "<leader>T" }, -- hiện/ẩn mọi ảnh trong văn bản
     repeat_mode = "<space>", -- giữ bảng phím mở để bấm liên tiếp (cần which-key)
   },
