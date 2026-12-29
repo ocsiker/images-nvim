@@ -149,7 +149,11 @@ local function update(buf)
     if generation[buf] ~= gen or not vim.api.nvim_buf_is_valid(buf) then
       return
     end
-    vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+    -- giữ nguyên extmark của dòng vẫn còn ảnh, để ảnh thật ở đó không bị gỡ rồi vẽ lại
+    local old, old_ids = placed[buf] or {}, {}
+    for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, ns, 0, -1, {})) do
+      old_ids[mark[2]] = old_ids[mark[2]] or mark[1]
+    end
     placed[buf] = {}
     local count = vim.api.nvim_buf_line_count(buf)
     local rows = {} ---@type table<integer, alacritty-image.Placed[]>
@@ -170,7 +174,18 @@ local function update(buf)
     end
     for row, images in pairs(rows) do
       local group = { images = images, height = layout.flow(images, avail_w, GAP) }
-      placed[buf][vim.api.nvim_buf_set_extmark(buf, ns, row, 0, { virt_lines = compose(group) })] = group
+      local id = old_ids[row]
+      for i, image in ipairs(images) do
+        local before = id and old[id] and old[id].images[i]
+        image.hidden = before ~= nil and before.path == image.path and before.hidden
+      end
+      id = vim.api.nvim_buf_set_extmark(buf, ns, row, 0, { id = id, virt_lines = compose(group) })
+      placed[buf][id] = group
+    end
+    for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, ns, 0, -1, {})) do
+      if not placed[buf][mark[1]] then
+        vim.api.nvim_buf_del_extmark(buf, ns, mark[1])
+      end
     end
   end
   if left == 0 then
